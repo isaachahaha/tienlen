@@ -88,7 +88,8 @@ The implementation is project-local and is contained in [env/tienlen.py](tienlen
   - Initializes the deck and players.
   - Advances the game through `step`.
   - Returns terminal status and player states.
-  - Supports optional state snapshots for `step_back`.
+  - Supports optional state snapshots for `step_back`; resetting a game
+    clears those snapshots.
 
 - `TienLenEnv`
   - Inherits RLCard's `Env`.
@@ -105,28 +106,37 @@ Examples:
 
 - `"PASS"`
 - `"3S"` for a single
-- `"PAIR:5"` for a pair of 5s
-- `"TRIPLE:K"` for a triple of kings
+- `"PAIR:5:SC"` for the 5 of spades and 5 of clubs
+- `"TRIPLE:K:SCD"` for the king of spades, clubs, and diamonds
 - `"BOMB:2"` for four 2s
 - `"STRAIGHT:3-5"` for a 3-4-5 straight
 - `"DOUBLE:3-3"` for 3-3-4-4-5-5 consecutive pairs
 
-The action text is resolved against the player's hand at step time. For example, `"PAIR:5"` removes two available 5s, choosing higher-suit cards when a choice is available.
+Pair and triple actions specify the exact suits, allowing the agent to choose
+which cards of a rank to spend. Bombs use all four suits of a rank. Straights
+and consecutive-pair actions still choose the highest-suit available cards for
+each rank to keep the fixed action space manageable and compatible with DQN.
 
 Some abstract actions may be unavailable depending on the hand and trick. RLCard receives only the IDs that correspond to currently legal actions.
+Attempts to pass or play an action that is not legal in the current state raise
+`ValueError` without advancing the game.
 
 ## State Observation
 
-The `obs` array has shape `[6, 52]`:
+The `obs` array has shape `[7, 52]`:
 
 1. Current player's hand
-2. Cards in the previous combination
-3. Player 0's card count
-4. Player 1's card count
-5. Player 2's card count
-6. Player 3's card count
+2. All cards played so far
+3. Cards in the current trick
+4. Player 0's card count
+5. Player 1's card count
+6. Player 2's card count
+7. Player 3's card count
 
-The first two planes use one value per card. The remaining planes store a card count in column zero.
+The first three planes use one value per card. The remaining planes store a
+card count in column zero. Because the observation shape and action IDs have
+changed, DQN models trained with earlier versions of this environment must be
+trained again.
 
 Each state dictionary also contains:
 

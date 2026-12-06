@@ -1,5 +1,6 @@
 from collections import OrderedDict
 from copy import deepcopy
+from itertools import combinations
 
 import numpy as np
 
@@ -88,8 +89,16 @@ class TienLenJudger:
 ACTION_LIST = ["PASS"]
 ACTION_LIST.extend(str(card) for rank in RANKS for card in
                    [TienLenCard(suit, rank) for suit in SUITS])
-ACTION_LIST.extend("PAIR:" + rank for rank in RANKS)
-ACTION_LIST.extend("TRIPLE:" + rank for rank in RANKS)
+ACTION_LIST.extend(
+    "PAIR:{}:{}".format(rank, "".join(suits))
+    for rank in RANKS
+    for suits in combinations(SUITS, 2)
+)
+ACTION_LIST.extend(
+    "TRIPLE:{}:{}".format(rank, "".join(suits))
+    for rank in RANKS
+    for suits in combinations(SUITS, 3)
+)
 ACTION_LIST.extend("BOMB:" + rank for rank in RANKS)
 ACTION_LIST.extend(
     "STRAIGHT:%s-%d" % (RANKS[start], length)
@@ -119,15 +128,33 @@ def resolve_action(player_hand, action):
     kind, value = action.split(":", 1)
     if kind in ("PAIR", "TRIPLE", "BOMB"):
         count = {"PAIR": 2, "TRIPLE": 3, "BOMB": 4}[kind]
-        cards = [card for card in hand if card.rank == value]
-        cards.sort(key=card_strength, reverse=True)
-        return cards[:count] if len(cards) >= count else []
+        if kind == "BOMB":
+            cards = [card for card in hand if card.rank == value]
+            return cards if len(cards) == count else []
+        if ":" not in value:
+            return []
+        rank, suit_codes = value.split(":", 1)
+        if rank not in RANK_VALUE or len(suit_codes) != count:
+            return []
+        if (len(set(suit_codes)) != count
+                or any(suit not in SUIT_VALUE for suit in suit_codes)):
+            return []
+        cards_by_suit = {
+            card.suit: card for card in hand if card.rank == rank
+        }
+        if any(suit not in cards_by_suit for suit in suit_codes):
+            return []
+        return [cards_by_suit[suit] for suit in suit_codes]
 
-    kind, remainder = kind, value
     if "-" not in value:
         return []
     start_rank, length_text = value.rsplit("-", 1)
-    length = int(length_text)
+    if start_rank not in RANK_VALUE:
+        return []
+    try:
+        length = int(length_text)
+    except ValueError:
+        return []
     start = RANK_VALUE[start_rank]
     ranks = RANKS[start:start + length]
     if kind in ("STRAIGHT", "DOUBLE") and ("2" in ranks or start_rank not in RANKS[:12]):
@@ -237,6 +264,7 @@ class TienLenRound:
         self.current_player = 0
         self.last_player = None
         self.last_cards = []
+        self.played_cards = []
         self.last_kind = None
         self.pass_count = 0
         self.is_over = False
@@ -246,29 +274,16 @@ class TienLenRound:
 
     def get_legal_actions(self):
         hand = self.players[self.current_player].hand
-        hand_strings = {str(card) for card in hand}
         legal = []
 
         if self.must_include_three_spades:
-            candidates = ["3S"]
-            candidates += [
-                action for action in ACTION_LIST
-                if action.startswith("S:") is False
-                and resolve_action(hand, action)
-                and "3S" in [str(card) for card in resolve_action(hand, action)]
-            ]
-            for candidate in candidates:
-                cards = resolve_action(hand, candidate)
-                if cards and "3S" in [str(card) for card in cards]:
-                    legal.append(candidate)
-            if "3S" in hand_strings:
-                for action in ACTION_LIST:
-                    if action == "PASS":
-                        continue
-                    cards = resolve_action(hand, action)
-                    if cards and "3S" in [str(card) for card in cards]:
-                        legal.append(action)
-            return list(dict.fromkeys(legal))
+            for action in ACTION_LIST:
+                if action == "PASS":
+                    continue
+                cards = resolve_action(hand, action)
+                if cards and any(str(card) == "3S" for card in cards):
+                    legal.append(action)
+            return legal
 
         if not self.last_cards:
             for action in ACTION_LIST:
@@ -290,6 +305,13 @@ class TienLenRound:
         return legal
 
     def proceed_round(self, action):
+        legal_actions = self.get_legal_actions()
+        if action not in legal_actions:
+            raise ValueError(
+                "Illegal Tien Len action {!r}; legal actions are {}".format(
+                    action, legal_actions
+                )
+            )
         player = self.players[self.current_player]
         if action == "PASS":
             self.pass_count += 1
@@ -310,6 +332,7 @@ class TienLenRound:
         for card in cards:
             player.hand.remove(card)
         self.last_cards = cards
+        self.played_cards.extend(cards)
         self.last_kind = kind
         self.last_player = self.current_player
         self.pass_count = 0
@@ -326,16 +349,13 @@ class TienLenRound:
         state = {
             "hand": sorted(hand_strings, key=lambda text: card_strength(cards_from_strings([text])[0]),
                            reverse=True),
-            "played_cards": [str(card) for card in self.last_cards],
+            "played_cards": [str(card) for card in self.played_cards],
+            "current_trick": [str(card) for card in self.last_cards],
             "legal_actions": self.get_legal_actions(),
             "num_cards": [len(player.hand) for player in self.players],
             "current_player": self.current_player,
         }
         return state
-
-    def step_back(self):
-        return False
-
 
 class TienLenGame:
     def __init__(self, allow_step_back=False, num_players=4):
@@ -343,11 +363,13 @@ class TienLenGame:
         self.np_random = np.random.RandomState()
         self.num_players = num_players
         self.payoffs = [0.0 for _ in range(num_players)]
+        self.history = []
 
     def configure(self, game_config):
         self.num_players = game_config.get("game_num_players", 4)
 
     def init_game(self):
+        self.history = []
         self.payoffs = [0.0 for _ in range(self.num_players)]
         self.players = [TienLenPlayer(player_id) for player_id in range(self.num_players)]
         self.dealer = TienLenDealer(self.np_random)
@@ -363,6 +385,8 @@ class TienLenGame:
         return state, self.round.current_player
 
     def step(self, action):
+        if action not in self.round.get_legal_actions():
+            raise ValueError("Illegal Tien Len action: {!r}".format(action))
         if self.allow_step_back:
             self.history.append(deepcopy((self.dealer, self.players, self.round)))
         self.round.proceed_round(action)
@@ -372,7 +396,7 @@ class TienLenGame:
     def step_back(self):
         if not self.allow_step_back:
             return False
-        if not getattr(self, "history", []):
+        if not self.history:
             return False
         self.dealer, self.players, self.round = self.history.pop()
         return True
@@ -407,20 +431,22 @@ class TienLenEnv(Env):
         self.default_game_config = {"game_num_players": 4}
         self.game = TienLenGame()
         super().__init__(config)
-        self.state_shape = [[6, 52] for _ in range(self.num_players)]
+        self.state_shape = [[7, 52] for _ in range(self.num_players)]
         self.action_shape = [None for _ in range(self.num_players)]
 
     def _extract_state(self, state):
-        obs = np.zeros((6, 52), dtype=int)
+        obs = np.zeros((7, 52), dtype=int)
         all_cards = init_deck()
         card_index = {str(card): index for index, card in enumerate(all_cards)}
         for card_string in state["hand"]:
             obs[0, card_index[card_string]] = 1
         for card_string in state["played_cards"]:
             obs[1, card_index[card_string]] = 1
+        for card_string in state["current_trick"]:
+            obs[2, card_index[card_string]] = 1
         for player_id, num_cards in enumerate(state["num_cards"]):
             if num_cards > 0:
-                obs[2 + player_id, 0] = num_cards
+                obs[3 + player_id, 0] = num_cards
 
         legal_action_ids = self._get_legal_actions()
         extracted = {
@@ -437,9 +463,36 @@ class TienLenEnv(Env):
         legal_ids = self._get_legal_actions()
         if action_id in legal_ids:
             return ACTION_LIST[action_id]
-        return "PASS" if "PASS" in ACTION_SPACE and "PASS" in self.game.get_legal_actions() else (
-            np.random.choice(list(self.game.get_legal_actions()))
+        raise ValueError(
+            "Illegal Tien Len action ID {!r}; legal action IDs are {}".format(
+                action_id, list(legal_ids)
+            )
         )
+
+    def step(self, action, raw_action=False):
+        decoded_action = action if raw_action else self._decode_action(action)
+        if decoded_action not in self.game.get_legal_actions():
+            raise ValueError("Illegal Tien Len action: {!r}".format(decoded_action))
+
+        self.timestep += 1
+        self.action_recorder.append((self.get_player_id(), decoded_action))
+        next_state, player_id = self.game.step(decoded_action)
+        return self._extract_state(next_state), player_id
+
+    def step_back(self):
+        if not self.allow_step_back:
+            raise Exception(
+                "Step back is off. To use step_back, please set "
+                "allow_step_back=True in rlcard.make"
+            )
+        if not self.game.step_back():
+            return False
+
+        if self.action_recorder:
+            self.action_recorder.pop()
+        self.timestep = max(0, self.timestep - 1)
+        player_id = self.get_player_id()
+        return self.get_state(player_id), player_id
 
     def _get_legal_actions(self):
         legal_actions = self.game.get_legal_actions()
@@ -454,4 +507,5 @@ class TienLenEnv(Env):
             "hands": [[str(card) for card in player.hand] for player in self.game.players],
             "current_player": self.game.get_player_id(),
             "played_cards": [str(card) for card in self.game.round.last_cards],
+            "all_played_cards": [str(card) for card in self.game.round.played_cards],
         }
