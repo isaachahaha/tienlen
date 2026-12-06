@@ -8,6 +8,7 @@ from env.tienlen import (
     TienLenCard,
     TienLenGame,
     TienLenPlayer,
+    can_beat,
     classify_action,
     init_deck,
     resolve_action,
@@ -88,6 +89,20 @@ class TienLenRulesTest(unittest.TestCase):
         double = resolve_action(double_player.hand, "DOUBLE:3-3")
         self.assertEqual(len(double), 6)
         self.assertEqual(classify_action("DOUBLE:3-3", double), "double")
+
+    def test_consecutive_pairs_compare_strength(self):
+        lower = [
+            TienLenCard("S", "3"), TienLenCard("C", "3"),
+            TienLenCard("S", "4"), TienLenCard("C", "4"),
+            TienLenCard("S", "5"), TienLenCard("C", "5"),
+        ]
+        higher = [
+            TienLenCard("D", "4"), TienLenCard("H", "4"),
+            TienLenCard("D", "5"), TienLenCard("H", "5"),
+            TienLenCard("D", "6"), TienLenCard("H", "6"),
+        ]
+        self.assertTrue(can_beat(lower, "double", higher, "double"))
+        self.assertFalse(can_beat(higher, "double", lower, "double"))
 
 
 class TienLenEnvironmentTest(unittest.TestCase):

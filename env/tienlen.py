@@ -197,10 +197,7 @@ def classify_action(action, cards):
     return None
 
 
-def action_strength(action, cards):
-    kind = classify_action(action, cards)
-    if kind is None:
-        return None
+def action_strength(cards, kind):
     if kind == "straight":
         highest = max(cards, key=lambda card: card_strength(card))
         return highest.rank_value, highest.suit_value
@@ -221,7 +218,7 @@ def can_beat(last_cards, last_kind, cards, kind):
         return False
     if kind == "bomb":
         if last_kind == "bomb":
-            return action_strength("", cards)[0] > action_strength("", last_cards)[0]
+            return action_strength(cards, kind)[0] > action_strength(last_cards, last_kind)[0]
         return True
     if last_kind == "bomb":
         return False
@@ -229,7 +226,7 @@ def can_beat(last_cards, last_kind, cards, kind):
         return False
     if len(cards) != len(last_cards):
         return False
-    return action_strength("", cards) > action_strength("", last_cards)
+    return action_strength(cards, kind) > action_strength(last_cards, last_kind)
 
 
 class TienLenRound:

@@ -38,6 +38,35 @@ command-line program also supports RLCard's `blackjack`, `leduc-holdem`,
 `limit-holdem`, `doudizhu`, `mahjong`, `no-limit-holdem`, `uno`, `gin-rummy`,
 and `bridge` environments.
 
+## Train a DQN Agent
+
+The DQN runner trains the first seat against three random agents. Tien Len is
+the default environment:
+
+```powershell
+python dqn.py --env tienlen
+```
+
+For a quick smoke run, reduce the episode and evaluation counts:
+
+```powershell
+python dqn.py --env tienlen --num_episodes 10 --num_eval_games 10 --evaluate_every 5
+```
+
+The `rlcard[torch]` requirement installs the optional PyTorch dependencies used
+by RLCard's DQN/NFSP agents and performance plotting. Results are saved under
+`experiments/tienlen_dqn_result/` by default; `--log_dir` can override this.
+
+Evaluate that saved model against three random bots:
+
+```powershell
+python evaluate_model.py
+```
+
+By default this evaluates 1,000 games using
+`experiments/tienlen_dqn_result/model.pth`. Use `--model <path>` to select a
+different model and `--games <count>` to change the number of games.
+
 ## Test
 
 Run the Tien Len unit and integration tests:
@@ -50,6 +79,7 @@ python -m unittest tests.test_tienlen -v
 
 - [`main.py`](main.py): command-line runner and project-local environment
   registration.
+- [`dqn.py`](dqn.py): DQN/NFSP training runner.
 - [`env/tienlen.py`](env/tienlen.py): Tien Len cards, rules, game engine, and
   RLCard environment adapter.
 - [`env/README.md`](env/README.md): detailed game rules, action/state formats,
