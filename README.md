@@ -38,6 +38,25 @@ command-line program also supports RLCard's `blackjack`, `leduc-holdem`,
 `limit-holdem`, `doudizhu`, `mahjong`, `no-limit-holdem`, `uno`, `gin-rummy`,
 and `bridge` environments.
 
+Run a Tien Len self-play game with the deterministic rule-based agent:
+
+```powershell
+python main.py --env tienlen --agent rule-based
+```
+
+The rule-based agent uses only the current hand, public card counts, trick
+history, and environment-provided legal actions.
+
+Play a human seat against random bots:
+
+```powershell
+python main.py --env tienlen --agent human
+```
+
+By default, the human plays seat 0. Choose another seat with `--human-seat 1`,
+and use `--opponent-agent rule-based` to play against the rule-based agents.
+The human prompt lists only currently legal actions; select one by its number.
+
 ## Train a DQN Agent
 
 The DQN runner trains the first seat against three random agents. Tien Len is
@@ -56,6 +75,18 @@ python dqn.py --env tienlen --num_episodes 10 --num_eval_games 10 --evaluate_eve
 The `rlcard[torch]` requirement installs the optional PyTorch dependencies used
 by RLCard's DQN/NFSP agents and performance plotting. Results are saved under
 `experiments/tienlen_dqn_result/` by default; `--log_dir` can override this.
+
+## Train a DMC Agent
+
+The RLCard DMC runner also supports Tien Len:
+
+```powershell
+python dmc.py --env tienlen
+```
+
+By default, DMC writes its model and logs to
+`experiments/tienlen_dmc_result/`. Use `--cuda` to select visible GPUs, or omit
+it to train on CPU.
 
 Evaluate that saved model against three random bots:
 
@@ -80,6 +111,9 @@ python -m unittest tests.test_tienlen -v
 - [`main.py`](main.py): command-line runner and project-local environment
   registration.
 - [`dqn.py`](dqn.py): DQN/NFSP training runner.
+- [`dmc.py`](dmc.py): DMC training runner.
+- [`env/agents/rule_based.py`](env/agents/rule_based.py): deterministic Tien Len agent.
+- [`env/agents/human_agent.py`](env/agents/human_agent.py): interactive Tien Len agent.
 - [`env/tienlen.py`](env/tienlen.py): Tien Len cards, rules, game engine, and
   RLCard environment adapter.
 - [`env/README.md`](env/README.md): detailed game rules, action/state formats,

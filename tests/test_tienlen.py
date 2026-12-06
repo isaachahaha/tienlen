@@ -1,4 +1,7 @@
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+from unittest.mock import patch
 
 import numpy as np
 import rlcard
@@ -15,6 +18,8 @@ from env.tienlen import (
     init_deck,
     resolve_action,
 )
+from env.agents.human_agent import TienLenHumanAgent
+from env.agents.rule_based import TienLenRuleBasedAgent
 
 
 class TienLenRulesTest(unittest.TestCase):
@@ -241,6 +246,202 @@ class TienLenEnvironmentTest(unittest.TestCase):
         self.assertTrue(env.is_over())
         self.assertAlmostEqual(payoffs.sum(), 0.0)
         self.assertEqual((payoffs > 0).sum(), 1)
+
+    def test_seeded_rule_based_game_completes(self):
+        from rlcard.envs.registration import register, registry
+
+        if "tienlen" not in registry.env_specs:
+            register("tienlen", "env.tienlen:TienLenEnv")
+        env = rlcard.make("tienlen", config={"seed": 19})
+        env.set_agents(
+            [
+                TienLenRuleBasedAgent(env.num_actions)
+                for _ in range(env.num_players)
+            ]
+        )
+        _, payoffs = env.run(is_training=False)
+
+        self.assertTrue(env.is_over())
+        self.assertAlmostEqual(payoffs.sum(), 0.0)
+        self.assertEqual((payoffs > 0).sum(), 1)
+
+
+class TienLenRuleBasedAgentTest(unittest.TestCase):
+    def setUp(self):
+        self.agent = TienLenRuleBasedAgent(len(ACTION_LIST))
+
+    def make_state(self, hand, legal_actions, num_cards, current_trick=None):
+        action_ids = [ACTION_SPACE[action] for action in legal_actions]
+        return {
+            "legal_actions": {action_id: None for action_id in action_ids},
+            "raw_legal_actions": legal_actions,
+            "raw_obs": {
+                "hand": hand,
+                "played_cards": list(current_trick or []),
+                "current_trick": list(current_trick or []),
+                "num_cards": num_cards,
+                "current_player": 0,
+            },
+        }
+
+    def test_opening_prefers_a_legal_combination_containing_three_spades(self):
+        state = self.make_state(
+            ["3S", "3C", "4D"],
+            ["3S", "PAIR:3:SC"],
+            [3, 13, 13, 13],
+        )
+
+        self.assertEqual(
+            self.agent.step(state),
+            ACTION_SPACE["PAIR:3:SC"],
+        )
+
+    def test_responding_prefers_a_low_cost_play_over_passing(self):
+        state = self.make_state(
+            ["4S", "2H"],
+            ["4S", "2H", "PASS"],
+            [2, 8, 7, 9],
+            current_trick=["3D"],
+        )
+
+        self.assertEqual(self.agent.step(state), ACTION_SPACE["4S"])
+
+    def test_passes_a_costly_response_when_opponents_are_not_close_to_winning(self):
+        state = self.make_state(
+            ["2H", "3C"],
+            ["2H", "PASS"],
+            [2, 8, 7, 9],
+            current_trick=["3D"],
+        )
+
+        self.assertEqual(self.agent.step(state), ACTION_SPACE["PASS"])
+
+    def test_responds_to_an_opponent_near_going_out(self):
+        state = self.make_state(
+            ["2H", "3C"],
+            ["2H", "PASS"],
+            [2, 1, 7, 9],
+            current_trick=["3D"],
+        )
+
+        self.assertEqual(self.agent.step(state), ACTION_SPACE["2H"])
+
+    def test_eval_step_returns_probabilities_for_legal_action_text(self):
+        state = self.make_state(
+            ["4S", "2H"],
+            ["4S", "2H", "PASS"],
+            [2, 8, 7, 9],
+            current_trick=["3D"],
+        )
+
+        action_id, info = self.agent.eval_step(state)
+
+        self.assertEqual(action_id, ACTION_SPACE["4S"])
+        self.assertEqual(info["probs"]["4S"], 1.0)
+        self.assertEqual(sum(info["probs"].values()), 1.0)
+
+
+class TienLenHumanAgentTest(unittest.TestCase):
+    def setUp(self):
+        self.agent = TienLenHumanAgent(len(ACTION_LIST))
+
+    def make_state(self, legal_actions):
+        action_ids = [ACTION_SPACE[action] for action in legal_actions]
+        return {
+            "legal_actions": {action_id: None for action_id in action_ids},
+            "raw_legal_actions": legal_actions,
+            "raw_obs": {
+                "hand": ["3S", "4C"],
+                "played_cards": [],
+                "current_trick": [],
+                "num_cards": [2, 13, 13, 13],
+                "current_player": 0,
+            },
+            "action_record": [],
+        }
+
+    def test_prompts_again_for_invalid_input_and_returns_raw_action(self):
+        state = self.make_state(["3S", "PAIR:3:SC"])
+        state["raw_obs"]["opponent_hands"] = [["SECRET_CARD"]]
+        state["action_record"] = [(2, "3S")]
+        output = StringIO()
+        with patch("builtins.input", side_effect=["not a number", "8", "1"]), \
+                redirect_stdout(output):
+            action = self.agent.step(state)
+
+        self.assertTrue(self.agent.use_raw)
+        self.assertEqual(action, "PAIR:3:SC")
+        self.assertIn("Opening rule", output.getvalue())
+        self.assertIn("┌─────────┐", output.getvalue())
+        self.assertIn("Player 2: 3♠", output.getvalue())
+        self.assertIn("0: 3♠", output.getvalue())
+        self.assertIn("1: PAIR 3♠, 3♣", output.getvalue())
+        self.assertIn("Enter a number", output.getvalue())
+        self.assertIn("not in the legal-action list", output.getvalue())
+        self.assertNotIn("SECRET_CARD", output.getvalue())
+
+    def test_action_labels_convert_suits_without_changing_action_values(self):
+        self.assertEqual(self.agent._format_action("3S"), "3♠")
+        self.assertEqual(
+            self.agent._format_action("PAIR:3:SC"),
+            "PAIR 3♠, 3♣",
+        )
+        self.assertEqual(
+            self.agent._format_action("TRIPLE:T:SCD"),
+            "TRIPLE 10♠, 10♣, 10♦",
+        )
+        self.assertEqual(self.agent._format_action("BOMB:T"), "BOMB 10")
+        self.assertEqual(self.agent._format_action("STRAIGHT:T-3"), "STRAIGHT 10-3")
+        self.assertEqual(self.agent._format_action("PASS"), "PASS")
+
+    def test_eval_step_returns_action_and_empty_info(self):
+        state = self.make_state(["3S", "PAIR:3:SC"])
+        with patch("builtins.input", return_value="0"), \
+                redirect_stdout(StringIO()):
+            action, info = self.agent.eval_step(state)
+
+        self.assertEqual(action, "3S")
+        self.assertEqual(info, {})
+
+    def test_display_sorts_hand_ascending_and_renders_trick_as_cards(self):
+        state = self.make_state(["3S", "PASS"])
+        raw_obs = state["raw_obs"]
+        raw_obs["hand"] = ["2H", "TD", "3C", "3S"]
+        raw_obs["played_cards"] = ["3S", "4H"]
+        raw_obs["current_trick"] = ["3S", "4H"]
+
+        with patch("env.agents.human_agent.print_card") as render_cards, \
+                redirect_stdout(StringIO()):
+            self.agent._print_state(raw_obs, [], state["raw_legal_actions"])
+
+        rendered_hand = render_cards.call_args_list[0].args[0]
+        rendered_trick = render_cards.call_args_list[1].args[0]
+        self.assertEqual(
+            [str(card) for card in rendered_hand],
+            ["3S", "3C", "TD", "2H"],
+        )
+        self.assertEqual(
+            [str(card) for card in rendered_trick],
+            ["3S", "4H"],
+        )
+
+    def test_returned_raw_action_is_accepted_by_environment(self):
+        from rlcard.envs.registration import register, registry
+
+        if "tienlen" not in registry.env_specs:
+            register("tienlen", "env.tienlen:TienLenEnv")
+        env = rlcard.make("tienlen", config={"seed": 23})
+        state, _ = env.reset()
+        state["raw_obs"]["current_player"] = env.get_player_id()
+        self.assertTrue(state["raw_legal_actions"])
+
+        with patch("builtins.input", return_value="0"), \
+                redirect_stdout(StringIO()):
+            action = self.agent.step(state)
+        next_state, _ = env.step(action, raw_action=self.agent.use_raw)
+
+        self.assertIn(action, state["raw_legal_actions"])
+        self.assertNotEqual(next_state["raw_obs"]["hand"], state["raw_obs"]["hand"])
 
 
 if __name__ == "__main__":
