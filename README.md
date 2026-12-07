@@ -96,7 +96,18 @@ python evaluate_model.py
 
 By default this evaluates 1,000 games using
 `experiments/tienlen_dqn_result/model.pth`. Use `--model <path>` to select a
-different model and `--games <count>` to change the number of games.
+different model and `--games <count>` to change the number of games. To play
+against the rule-based Tien Len agents instead:
+
+```powershell
+python evaluate_model.py --opponent rule-based
+```
+
+For a mixed matchup with two rule-based bots and one random bot:
+
+```powershell
+python evaluate_model.py --opponent mixed
+```
 
 ## Test
 

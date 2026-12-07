@@ -38,11 +38,23 @@ def evaluate(args):
         )
 
     agent.set_device(device)
-    env.set_agents(
-        [agent] + [
+    if args.opponent in ("rule-based", "mixed"):
+        from env.agents.rule_based import TienLenRuleBasedAgent
+
+        rule_based_count = 2 if args.opponent == "mixed" else env.num_players - 1
+        opponents = [
+            TienLenRuleBasedAgent(num_actions=env.num_actions)
+            for _ in range(rule_based_count)
+        ]
+        if args.opponent == "mixed":
+            opponents.append(RandomAgent(num_actions=env.num_actions))
+    else:
+        opponents = [
             RandomAgent(num_actions=env.num_actions)
             for _ in range(env.num_players - 1)
         ]
+    env.set_agents(
+        [agent] + opponents
     )
 
     payoffs = np.zeros(env.num_players, dtype=float)
@@ -54,13 +66,14 @@ def evaluate(args):
 
     print("Model: {}".format(args.model))
     print("Games: {}".format(args.games))
+    print("Opponents: {}".format(args.opponent))
     print("Model wins: {} ({:.1%})".format(wins, wins / args.games))
     print("Average payoffs by seat: {}".format((payoffs / args.games).tolist()))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="Evaluate a saved Tien Len DQN model against random agents."
+        description="Evaluate a saved Tien Len DQN against Tien Len bots."
     )
     parser.add_argument(
         "--model",
@@ -69,6 +82,15 @@ if __name__ == "__main__":
     )
     parser.add_argument("--games", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument(
+        "--opponent",
+        choices=("random", "rule-based", "mixed"),
+        default="random",
+        help=(
+            "Opponent setup: all random, all rule-based, or two rule-based "
+            "and one random (default: random)."
+        ),
+    )
     args = parser.parse_args()
     if args.games < 1:
         parser.error("--games must be at least 1")
