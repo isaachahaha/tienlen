@@ -54,8 +54,23 @@ python main.py --env tienlen --agent human
 ```
 
 By default, the human plays seat 0. Choose another seat with `--human-seat 1`,
-and use `--opponent-agent rule-based` to play against the rule-based agents.
+and use `--opponent-agent rule-based` or `--opponent-agent dqn` to select the
+bots. The DQN option loads `env/agents/dqn.pth`.
 The human prompt lists only currently legal actions; select one by its number.
+
+## Play in a Browser
+
+Start the local web server from the project root:
+
+```powershell
+python -m web.backend.server
+```
+
+Then open `http://127.0.0.1:8765`. Choose random or rule-based opponents and
+select a legal play from the browser controls. The server binds to localhost
+and keeps game state in memory for the lifetime of the process.
+The trained DQN opponent loads `env/agents/dqn.pth` when selected. The
+checkpoint is a serialized RLCard agent, so only use a checkpoint you trust.
 
 ## Train a DQN Agent
 
@@ -75,6 +90,32 @@ python dqn.py --env tienlen --num_episodes 10 --num_eval_games 10 --evaluate_eve
 The `rlcard[torch]` requirement installs the optional PyTorch dependencies used
 by RLCard's DQN/NFSP agents and performance plotting. Results are saved under
 `experiments/tienlen_dqn_result/` by default; `--log_dir` can override this.
+
+## Train a Monte Carlo Policy
+
+`monte_carlo.py` trains a REINFORCE policy with complete-game returns. The
+learner samples among legal actions, plays against three random agents, and
+updates its policy after each game using the final RLCard payoff. It uses a
+moving reward baseline and entropy regularization; it does not use a value
+network or replay buffer.
+
+```powershell
+python monte_carlo.py --episodes 10000 --output experiments/tienlen_monte_carlo/model.pth
+```
+
+The saved policy is an RLCard-compatible agent, but it is not a DQN checkpoint.
+Load it with `load_agent` and provide it to an RLCard environment:
+
+```python
+import rlcard
+from rlcard.agents import RandomAgent
+from monte_carlo import load_agent
+
+env = rlcard.make("tienlen", config={"seed": 42})
+agent = load_agent("experiments/tienlen_monte_carlo/model.pth",
+                   env.num_actions, env.state_shape[0])
+env.set_agents([agent] + [RandomAgent(env.num_actions) for _ in range(3)])
+```
 
 ## Train a DMC Agent
 
@@ -122,9 +163,15 @@ python -m unittest tests.test_tienlen -v
 - [`main.py`](main.py): command-line runner and project-local environment
   registration.
 - [`dqn.py`](dqn.py): DQN/NFSP training runner.
+- [`monte_carlo.py`](monte_carlo.py): terminal-return REINFORCE trainer and
+  RLCard-compatible policy loader.
 - [`dmc.py`](dmc.py): DMC training runner.
 - [`env/agents/rule_based.py`](env/agents/rule_based.py): deterministic Tien Len agent.
+- [`env/agents/dqn_agent.py`](env/agents/dqn_agent.py): trained DQN agent adapter.
 - [`env/agents/human_agent.py`](env/agents/human_agent.py): interactive Tien Len agent.
+- [`web/frontend/`](web/frontend/): browser interface.
+- [`web/backend/server.py`](web/backend/server.py): local game API and static-file server.
+- [`web/cards/`](web/cards/): card face artwork used in the browser.
 - [`env/tienlen.py`](env/tienlen.py): Tien Len cards, rules, game engine, and
   RLCard environment adapter.
 - [`env/README.md`](env/README.md): detailed game rules, action/state formats,

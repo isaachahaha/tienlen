@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#123f37">
+    <title>Tien Len</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="masthead">
+        <div>
+          <p class="eyebrow">A four-player card game</p>
+          <h1>Tien Len</h1>
+        </div>
+        <p class="masthead-note">Play a hand against local agents</p>
+      </header>
+
+      <section id="setup" class="panel setup-panel">
+        <div>
+          <p class="eyebrow">New game</p>
+          <h2>Choose your opponents</h2>
+        </div>
+        <form id="new-game-form" class="setup-form">
+          <label for="opponent">Agent style</label>
+          <select id="opponent" name="opponent">
+            <option value="rule_based">Rule-based</option>
+            <option value="dqn">Trained DQN</option>
+            <option value="random">Random</option>
+          </select>
+          <button class="button button-primary" type="submit">Deal cards</button>
+        </form>
+        <p class="muted">You play as Player 1. The 3♠ starts the first trick.</p>
+      </section>
+
+      <section id="game" class="game-layout" hidden>
+        <div class="game-toolbar">
+          <div>
+            <p class="eyebrow">Table</p>
+            <h2 id="game-status">Game in progress</h2>
+          </div>
+          <button id="new-game-button" class="button button-quiet" type="button">
+            New game
+          </button>
+        </div>
+
+        <section class="table panel" aria-label="Game table">
+          <div class="opponents" id="opponents"></div>
+          <div class="table-center">
+            <div class="trick-heading">
+              <span class="eyebrow">Current trick</span>
+              <span id="trick-owner" class="muted"></span>
+            </div>
+            <div id="current-trick" class="card-row trick-cards"></div>
+            <p id="table-message" class="table-message"></p>
+          </div>
+          <div class="human-seat" id="human-seat"></div>
+        </section>
+
+        <section class="panel action-panel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Your move</p>
+              <h2>Choose a legal play</h2>
+            </div>
+            <span id="opening-note" class="opening-note" hidden>
+              Your opening play must include 3♠.
+            </span>
+          </div>
+          <div id="legal-actions" class="actions"></div>
+          <p id="error-message" class="error-message" role="alert" hidden></p>
+          <div id="result" class="result" hidden></div>
+        </section>
+
+        <details class="panel history-panel">
+          <summary>Recent plays</summary>
+          <ol id="history"></ol>
+        </details>
+      </section>
+      <p id="global-error" class="error-message" role="alert" hidden></p>
+      <footer>Local game · Your opponents’ hands stay hidden</footer>
+    </main>
+  </body>
+</html>

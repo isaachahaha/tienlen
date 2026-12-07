@@ -36,6 +36,16 @@ def run(args):
                 TienLenRuleBasedAgent(num_actions=env.num_actions)
                 for _ in range(env.num_players)
             ]
+        elif args.opponent_agent == 'dqn':
+            from env.agents.dqn_agent import TienLenDQNAgent
+
+            opponents = [
+                TienLenDQNAgent(
+                    num_actions=env.num_actions,
+                    state_shape=env.state_shape[0],
+                )
+                for _ in range(env.num_players)
+            ]
         else:
             opponents = [
                 RandomAgent(num_actions=env.num_actions)
@@ -99,7 +109,7 @@ if __name__ == '__main__':
     )
     parser.add_argument(
         '--opponent-agent',
-        choices=['random', 'rule-based'],
+        choices=['random', 'rule-based', 'dqn'],
         default='random',
         help='Bot used for the other seats when --agent human',
     )
@@ -107,12 +117,14 @@ if __name__ == '__main__':
     args = parser.parse_args()
     if args.agent == 'rule-based' and args.env != 'tienlen':
         parser.error('--agent rule-based requires --env tienlen')
+    if args.opponent_agent == 'rule-based' and args.env != 'tienlen':
+        parser.error('--opponent-agent rule-based requires --env tienlen')
+    if args.opponent_agent == 'dqn' and args.env != 'tienlen':
+        parser.error('--opponent-agent dqn requires --env tienlen')
     if args.agent == 'human':
         if args.env != 'tienlen':
             parser.error('--agent human requires --env tienlen')
         if not 0 <= args.human_seat < 4:
             parser.error('--human-seat must be between 0 and 3')
-        if args.opponent_agent == 'rule-based' and args.env != 'tienlen':
-            parser.error('--opponent-agent rule-based requires --env tienlen')
 
     run(args)
