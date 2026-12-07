@@ -54,8 +54,23 @@ python main.py --env tienlen --agent human
 ```
 
 By default, the human plays seat 0. Choose another seat with `--human-seat 1`,
-and use `--opponent-agent rule-based` to play against the rule-based agents.
+and use `--opponent-agent rule-based` or `--opponent-agent dqn` to select the
+bots. The DQN option loads `env/agents/dqn.pth`.
 The human prompt lists only currently legal actions; select one by its number.
+
+## Play in a Browser
+
+Start the local web server from the project root:
+
+```powershell
+python -m web.backend.server
+```
+
+Then open `http://127.0.0.1:8765`. Choose random or rule-based opponents and
+select a legal play from the browser controls. The server binds to localhost
+and keeps game state in memory for the lifetime of the process.
+The trained DQN opponent loads `env/agents/dqn.pth` when selected. The
+checkpoint is a serialized RLCard agent, so only use a checkpoint you trust.
 
 ## Train a DQN Agent
 
@@ -113,7 +128,11 @@ python -m unittest tests.test_tienlen -v
 - [`dqn.py`](dqn.py): DQN/NFSP training runner.
 - [`dmc.py`](dmc.py): DMC training runner.
 - [`env/agents/rule_based.py`](env/agents/rule_based.py): deterministic Tien Len agent.
+- [`env/agents/dqn_agent.py`](env/agents/dqn_agent.py): trained DQN agent adapter.
 - [`env/agents/human_agent.py`](env/agents/human_agent.py): interactive Tien Len agent.
+- [`web/frontend/`](web/frontend/): browser interface.
+- [`web/backend/server.py`](web/backend/server.py): local game API and static-file server.
+- [`web/cards/`](web/cards/): card face artwork used in the browser.
 - [`env/tienlen.py`](env/tienlen.py): Tien Len cards, rules, game engine, and
   RLCard environment adapter.
 - [`env/README.md`](env/README.md): detailed game rules, action/state formats,
