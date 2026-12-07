@@ -91,6 +91,32 @@ The `rlcard[torch]` requirement installs the optional PyTorch dependencies used
 by RLCard's DQN/NFSP agents and performance plotting. Results are saved under
 `experiments/tienlen_dqn_result/` by default; `--log_dir` can override this.
 
+## Train a Monte Carlo Policy
+
+`monte_carlo.py` trains a REINFORCE policy with complete-game returns. The
+learner samples among legal actions, plays against three random agents, and
+updates its policy after each game using the final RLCard payoff. It uses a
+moving reward baseline and entropy regularization; it does not use a value
+network or replay buffer.
+
+```powershell
+python monte_carlo.py --episodes 10000 --output experiments/tienlen_monte_carlo/model.pth
+```
+
+The saved policy is an RLCard-compatible agent, but it is not a DQN checkpoint.
+Load it with `load_agent` and provide it to an RLCard environment:
+
+```python
+import rlcard
+from rlcard.agents import RandomAgent
+from monte_carlo import load_agent
+
+env = rlcard.make("tienlen", config={"seed": 42})
+agent = load_agent("experiments/tienlen_monte_carlo/model.pth",
+                   env.num_actions, env.state_shape[0])
+env.set_agents([agent] + [RandomAgent(env.num_actions) for _ in range(3)])
+```
+
 ## Train a DMC Agent
 
 The RLCard DMC runner also supports Tien Len:
@@ -126,6 +152,8 @@ python -m unittest tests.test_tienlen -v
 - [`main.py`](main.py): command-line runner and project-local environment
   registration.
 - [`dqn.py`](dqn.py): DQN/NFSP training runner.
+- [`monte_carlo.py`](monte_carlo.py): terminal-return REINFORCE trainer and
+  RLCard-compatible policy loader.
 - [`dmc.py`](dmc.py): DMC training runner.
 - [`env/agents/rule_based.py`](env/agents/rule_based.py): deterministic Tien Len agent.
 - [`env/agents/dqn_agent.py`](env/agents/dqn_agent.py): trained DQN agent adapter.
